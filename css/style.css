@@ -261,6 +261,26 @@ h1 {
   padding: 0;
 }
 
+.qty-btn:disabled {
+  border-color: var(--border);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.option-card.sold-out {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.sold-out-label {
+  margin-top: 10px;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--danger);
+  text-align: center;
+}
+
 .qty-value {
   font-size: 18px;
   font-weight: 700;
@@ -751,6 +771,15 @@ h1 {
 .field-row input[type="text"], .option-row input[type="text"] {
   flex: 1;
   min-width: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.inventory-input {
+  flex: 0 0 90px;
+  min-width: 0 !important;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;

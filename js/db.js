@@ -116,6 +116,20 @@ async function getAllSubmissions() {
   });
 }
 
+// Tallies how many units of each product have already been ordered at this
+// kiosk, so item-selection can cap future orders at each product's
+// inventory count. Deleting a submission frees that stock back up.
+async function getOrderedCountsByProduct() {
+  const subs = await getAllSubmissions();
+  const counts = {};
+  subs.forEach((sub) => {
+    (sub.items || []).forEach((item) => {
+      if (item.productId) counts[item.productId] = (counts[item.productId] || 0) + 1;
+    });
+  });
+  return counts;
+}
+
 async function clearSubmissions() {
   const db = await openDB();
   return new Promise((resolve, reject) => {

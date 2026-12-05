@@ -217,6 +217,18 @@ function renderProductOptionsEditor() {
     labelInput.placeholder = 'Option label';
     labelInput.addEventListener('input', () => { opt.label = labelInput.value; });
 
+    const inventoryInput = document.createElement('input');
+    inventoryInput.type = 'number';
+    inventoryInput.min = '0';
+    inventoryInput.placeholder = 'Unlimited';
+    inventoryInput.title = 'Inventory count (leave blank for unlimited)';
+    inventoryInput.className = 'inventory-input';
+    inventoryInput.value = (opt.inventory === null || opt.inventory === undefined) ? '' : opt.inventory;
+    inventoryInput.addEventListener('input', () => {
+      const v = inventoryInput.value.trim();
+      opt.inventory = v === '' ? null : Math.max(0, parseInt(v, 10) || 0);
+    });
+
     const removeBtn = document.createElement('button');
     removeBtn.className = 'icon-btn';
     removeBtn.textContent = '✕';
@@ -228,6 +240,7 @@ function renderProductOptionsEditor() {
 
     row.appendChild(fileInput);
     row.appendChild(labelInput);
+    row.appendChild(inventoryInput);
     row.appendChild(removeBtn);
     container.appendChild(row);
   });
@@ -349,7 +362,7 @@ function wireConfigActions() {
   });
 
   document.getElementById('addProductOptionBtn').addEventListener('click', () => {
-    config.productOptions.push({ id: makeId(), label: 'New Option', image: null });
+    config.productOptions.push({ id: makeId(), label: 'New Option', image: null, inventory: null });
     renderProductOptionsEditor();
   });
 

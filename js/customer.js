@@ -1,5 +1,6 @@
 let config = null;
 let cartQuantities = {}; // productId -> quantity chosen on the item-selection page
+let inventoryUsage = {}; // productId -> units already ordered by past customers at this kiosk
 let lineItems = []; // one entry per unit purchased, each personalized independently
 let currentPersonalizingIndex = null; // which lineItems[] entry step2/step3 currently show
 let selectedPaymentMethod = null;
@@ -40,7 +41,9 @@ const STEP_DEFS = {
   step1: { validate: () => validateStep1() },
   stepProduct: {
     validate: () => validateStepProduct(),
-    onEnter: () => renderProductOptions(),
+    onEnter: () => {
+      refreshInventoryUsage().then(renderProductOptions);
+    },
     onLeave: () => buildLineItemsFromCart(),
   },
   step2: {
@@ -180,6 +183,19 @@ function renderFields() {
   });
 }
 
+async function refreshInventoryUsage() {
+  inventoryUsage = await getOrderedCountsByProduct();
+}
+
+// How many more units of this product can still be ordered, counting what
+// past customers at this kiosk already took but not this customer's own
+// in-progress cart. null/undefined inventory on the option means unlimited.
+function remainingStock(opt) {
+  if (opt.inventory === null || opt.inventory === undefined) return Infinity;
+  const used = inventoryUsage[opt.id] || 0;
+  return Math.max(0, opt.inventory - used);
+}
+
 function renderProductOptions() {
   const grid = document.getElementById('productGrid');
   // Clearing innerHTML briefly shrinks the page's scroll height, which forces
@@ -194,17 +210,27 @@ function renderProductOptions() {
   const gridGap = 16;
   const cardSize = Math.floor((grid.clientWidth - gridGap) / 2);
   config.productOptions.forEach((opt) => {
+    const remaining = remainingStock(opt);
+    const soldOut = remaining <= 0;
+    // Clamp in case inventory was lowered below what's already in this cart.
+    if ((cartQuantities[opt.id] || 0) > remaining) cartQuantities[opt.id] = remaining;
     const qty = cartQuantities[opt.id] || 0;
+    const atMax = !soldOut && qty >= remaining;
+
     const card = document.createElement('div');
-    card.className = 'option-card qty-card' + (qty > 0 ? ' selected' : '');
+    card.className = 'option-card qty-card' + (qty > 0 ? ' selected' : '') + (soldOut ? ' sold-out' : '');
     card.style.flex = `0 0 ${cardSize}px`;
     card.style.height = cardSize + 'px';
-    // Tapping anywhere on the card adds one, same as tapping "+". The
-    // stepper buttons stop propagation below so they don't double-count.
-    card.addEventListener('click', () => {
-      cartQuantities[opt.id] = (cartQuantities[opt.id] || 0) + 1;
-      renderProductOptions();
-    });
+    // Tapping anywhere on the card adds one, same as tapping "+" (capped at
+    // remaining stock). The stepper buttons stop propagation below so they
+    // don't double-count.
+    if (!soldOut) {
+      card.addEventListener('click', () => {
+        if ((cartQuantities[opt.id] || 0) >= remaining) return;
+        cartQuantities[opt.id] = (cartQuantities[opt.id] || 0) + 1;
+        renderProductOptions();
+      });
+    }
 
     if (opt.image) {
       const img = document.createElement('img');
@@ -221,33 +247,42 @@ function renderProductOptions() {
     lbl.textContent = opt.label;
     card.appendChild(lbl);
 
-    const stepper = document.createElement('div');
-    stepper.className = 'qty-stepper';
-    const decBtn = document.createElement('button');
-    decBtn.type = 'button';
-    decBtn.className = 'qty-btn';
-    decBtn.textContent = '−';
-    decBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      cartQuantities[opt.id] = Math.max(0, (cartQuantities[opt.id] || 0) - 1);
-      renderProductOptions();
-    });
-    const qtyValue = document.createElement('span');
-    qtyValue.className = 'qty-value';
-    qtyValue.textContent = String(qty);
-    const incBtn = document.createElement('button');
-    incBtn.type = 'button';
-    incBtn.className = 'qty-btn';
-    incBtn.textContent = '+';
-    incBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      cartQuantities[opt.id] = (cartQuantities[opt.id] || 0) + 1;
-      renderProductOptions();
-    });
-    stepper.appendChild(decBtn);
-    stepper.appendChild(qtyValue);
-    stepper.appendChild(incBtn);
-    card.appendChild(stepper);
+    if (soldOut) {
+      const soldLabel = document.createElement('div');
+      soldLabel.className = 'sold-out-label';
+      soldLabel.textContent = 'Sold Out';
+      card.appendChild(soldLabel);
+    } else {
+      const stepper = document.createElement('div');
+      stepper.className = 'qty-stepper';
+      const decBtn = document.createElement('button');
+      decBtn.type = 'button';
+      decBtn.className = 'qty-btn';
+      decBtn.textContent = '−';
+      decBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cartQuantities[opt.id] = Math.max(0, (cartQuantities[opt.id] || 0) - 1);
+        renderProductOptions();
+      });
+      const qtyValue = document.createElement('span');
+      qtyValue.className = 'qty-value';
+      qtyValue.textContent = String(qty);
+      const incBtn = document.createElement('button');
+      incBtn.type = 'button';
+      incBtn.className = 'qty-btn';
+      incBtn.textContent = '+';
+      incBtn.disabled = atMax;
+      incBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if ((cartQuantities[opt.id] || 0) >= remaining) return;
+        cartQuantities[opt.id] = (cartQuantities[opt.id] || 0) + 1;
+        renderProductOptions();
+      });
+      stepper.appendChild(decBtn);
+      stepper.appendChild(qtyValue);
+      stepper.appendChild(incBtn);
+      card.appendChild(stepper);
+    }
 
     grid.appendChild(card);
   });
@@ -458,6 +493,7 @@ function buildItemsSummaryFromLineItems() {
     const style = config.fontOptions.find((o) => o.id === li.fontOptionId);
     const color = THREAD_COLORS.find((c) => c.id === li.colorId);
     return {
+      productId: li.productId,
       productLabel: product ? product.label : '',
       fontOptionLabel: style ? style.label : '',
       threadColorLabel: color ? color.label : '',
