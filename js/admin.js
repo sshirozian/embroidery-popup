@@ -229,6 +229,19 @@ function renderProductOptionsEditor() {
       opt.inventory = v === '' ? null : Math.max(0, parseInt(v, 10) || 0);
     });
 
+    const restockBtn = document.createElement('button');
+    restockBtn.type = 'button';
+    restockBtn.className = 'small-btn';
+    restockBtn.textContent = 'Restock';
+    restockBtn.title = 'Reset sold count back to 0 for this item';
+    restockBtn.addEventListener('click', async () => {
+      if (!confirm(`Restock "${opt.label}"? This resets its sold count back to 0, so make sure you've actually refilled it first.`)) return;
+      const counts = await getOrderedCountsByProduct();
+      opt.soldBaseline = counts[opt.id] || 0;
+      await setConfig(config);
+      toast(`Restocked "${opt.label}".`);
+    });
+
     const removeBtn = document.createElement('button');
     removeBtn.className = 'icon-btn';
     removeBtn.textContent = '✕';
@@ -241,6 +254,7 @@ function renderProductOptionsEditor() {
     row.appendChild(fileInput);
     row.appendChild(labelInput);
     row.appendChild(inventoryInput);
+    row.appendChild(restockBtn);
     row.appendChild(removeBtn);
     container.appendChild(row);
   });

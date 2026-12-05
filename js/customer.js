@@ -190,9 +190,12 @@ async function refreshInventoryUsage() {
 // How many more units of this product can still be ordered, counting what
 // past customers at this kiosk already took but not this customer's own
 // in-progress cart. null/undefined inventory on the option means unlimited.
+// soldBaseline is bumped by the admin's "Restock" button so past orders
+// stop counting against inventory once it's been refilled.
 function remainingStock(opt) {
   if (opt.inventory === null || opt.inventory === undefined) return Infinity;
-  const used = inventoryUsage[opt.id] || 0;
+  const totalOrdered = inventoryUsage[opt.id] || 0;
+  const used = Math.max(0, totalOrdered - (opt.soldBaseline || 0));
   return Math.max(0, opt.inventory - used);
 }
 
